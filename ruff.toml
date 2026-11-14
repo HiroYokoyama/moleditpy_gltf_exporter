@@ -1,0 +1,5 @@
+# The plugin supports Python 3.9, so keep typing.Optional/List annotations.
+target-version = "py39"
+
+# Common tool copies are validated and formatted only in their canonical repositories.
+extend-exclude = ["scripts/release_common.py", "tests/plugin_api_checker.py"]

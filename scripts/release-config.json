@@ -1,0 +1,19 @@
+{
+  "source": "gltf_exporter/__init__.py",
+  "title": "glTF Exporter",
+  "package": "gltf_exporter",
+  "archive": "gltf_exporter_{version}.zip",
+  "assets": [
+    "gltf_exporter_{version}.zip"
+  ],
+  "include": [
+    "README.md",
+    "LICENSE",
+    "COPYING",
+    "LICENSING.md"
+  ],
+  "exclude": [
+    "*/__pycache__/*",
+    "*/.git/*"
+  ]
+}
