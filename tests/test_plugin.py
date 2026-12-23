@@ -149,3 +149,61 @@ def test_default_path_follows_the_open_file():
 )
 def test_output_path(path, selected, expected):
     assert plugin.output_path(path, selected) == expected
+
+
+def _answer(monkeypatch, yes):
+    """Answer the overwrite question; returns the list of questions asked."""
+    from PySide6.QtWidgets import QMessageBox
+
+    asked = []
+    button = QMessageBox.StandardButton.Yes if yes else QMessageBox.StandardButton.No
+
+    def question(parent, title, text, *args):
+        asked.append(text)
+        return button
+
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(question))
+    return asked
+
+
+@pytest.mark.parametrize("yes", [True, False])
+def test_added_extension_asks_before_replacing_a_file(
+    monkeypatch, tmp_path, ready, yes
+):
+    target = tmp_path / "out.glb"
+    target.write_bytes(b"old")
+    asked = _answer(monkeypatch, yes)
+    _choose(monkeypatch, tmp_path / "out", plugin.GLB_FILTER)
+    assert plugin.export_gltf() is yes
+    assert len(asked) == 1 and "out.glb" in asked[0]
+    assert (target.read_bytes() == b"old") is not yes
+
+
+def test_name_confirmed_by_the_dialog_is_not_asked_again(monkeypatch, tmp_path, ready):
+    (tmp_path / "out.glb").write_bytes(b"old")
+    asked = _answer(monkeypatch, False)
+    _choose(monkeypatch, tmp_path / "out.glb", plugin.GLB_FILTER)
+    assert plugin.export_gltf() is True
+    assert asked == []
+
+
+def test_gltf_type_wins_over_the_suggested_extension(monkeypatch, tmp_path, ready):
+    suggested = tmp_path / "benzene.glb"
+    monkeypatch.setattr(plugin, "_default_path", lambda: str(suggested))
+    _choose(monkeypatch, suggested, plugin.GLTF_FILTER)
+    assert plugin.export_gltf() is True
+    assert not suggested.exists()
+    assert (tmp_path / "benzene.gltf").read_bytes()[:1] == b"{"
+
+
+def test_missing_atoms_are_reported_in_a_dialog(monkeypatch, tmp_path, ready):
+    from gltf_exporter import scene_capture
+
+    scene = _fake_scene()
+    scene.atoms_left_out = True
+    monkeypatch.setattr(scene_capture, "capture_scene", lambda plotter: scene)
+    warnings = []
+    monkeypatch.setattr(plugin, "_warn", warnings.append)
+    _choose(monkeypatch, tmp_path / "out.glb")
+    assert plugin.export_gltf() is True
+    assert len(warnings) == 1 and "Large System Viewer" in warnings[0]
