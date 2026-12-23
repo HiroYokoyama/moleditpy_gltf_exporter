@@ -18,7 +18,7 @@ import os
 logger = logging.getLogger(__name__)
 
 PLUGIN_NAME = "glTF Exporter"
-PLUGIN_VERSION = "1.0.1"
+PLUGIN_VERSION = "1.0.2"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
     "Export the 3D view as a glTF 2.0 model (.glb or .gltf) with its colors, "
