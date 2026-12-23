@@ -18,7 +18,7 @@ import os
 logger = logging.getLogger(__name__)
 
 PLUGIN_NAME = "glTF Exporter"
-PLUGIN_VERSION = "1.0.2"
+PLUGIN_VERSION = "1.0.3"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
     "Export the 3D view as a glTF 2.0 model (.glb or .gltf) with its colors, "
@@ -59,9 +59,21 @@ def _warn(message: str) -> None:
     QMessageBox.warning(_main_window(), PLUGIN_NAME, message)
 
 
+def _confirm_overwrite(path: str) -> bool:
+    """Ask before replacing a file that the save dialog did not ask about."""
+    from PySide6.QtWidgets import QMessageBox
+
+    answer = QMessageBox.question(
+        _main_window(),
+        PLUGIN_NAME,
+        f"{os.path.basename(path)} already exists.\nDo you want to replace it?",
+    )
+    return answer == QMessageBox.StandardButton.Yes
+
+
 def _capture():
     """Capture the 3D view, or warn and return None."""
-    from .scene_capture import capture_scene
+    from .scene_capture import AtomsWithoutMeshError, capture_scene
 
     plotter = _context.plotter if _context is not None else None
     if plotter is None:
@@ -69,6 +81,8 @@ def _capture():
         return None
     try:
         return capture_scene(plotter)
+    except AtomsWithoutMeshError as exc:
+        _warn(str(exc))
     except ValueError as exc:
         _warn(f"{exc}\nShow a structure in the 3D view first.")
     except Exception as exc:
@@ -85,8 +99,20 @@ def _default_path() -> str:
     return os.path.join(os.path.expanduser("~"), "molecule.glb")
 
 
-def output_path(path: str, selected_filter: str) -> str:
-    """``path`` with the extension of the chosen format (.glb unless .gltf)."""
+def _same_path(a: str, b: str) -> bool:
+    return os.path.normcase(os.path.normpath(a)) == os.path.normcase(
+        os.path.normpath(b)
+    )
+
+
+def output_path(path: str, selected_filter: str, suggested: str = "") -> str:
+    """``path`` with the extension of the chosen format (.glb unless .gltf).
+
+    A typed extension wins over the chosen type; the one of the ``suggested``
+    name was not typed, so there the chosen type wins.
+    """
+    if selected_filter == GLTF_FILTER and suggested and _same_path(path, suggested):
+        path = os.path.splitext(path)[0]
     ext = os.path.splitext(path)[1].lower()
     if ext in (".glb", ".gltf"):
         return path
@@ -98,13 +124,17 @@ def export_gltf(*_args) -> bool:
     from PySide6.QtWidgets import QFileDialog
 
     from .gltf_writer import build_glb, build_gltf
+    from .scene_capture import ATOMS_WITHOUT_MESH
 
+    suggested = _default_path()
     path, selected = QFileDialog.getSaveFileName(
-        _main_window(), EXPORT_LABEL.rstrip("."), _default_path(), FILE_FILTERS
+        _main_window(), EXPORT_LABEL.rstrip("."), suggested, FILE_FILTERS
     )
     if not path:
         return False
-    path = output_path(path, selected)
+    chosen, path = path, output_path(path, selected, suggested)
+    if path != chosen and os.path.exists(path) and not _confirm_overwrite(path):
+        return False
     scene = _capture()
     if scene is None:
         return False
@@ -124,6 +154,8 @@ def export_gltf(*_args) -> bool:
     skipped = len(scene.skipped)
     note = f" ({skipped} object(s) without a mesh were left out)" if skipped else ""
     _status(f"3D scene exported to {path}{note}")
+    if scene.atoms_left_out:
+        _warn(f"{ATOMS_WITHOUT_MESH}\nThe file contains the other objects only.")
     return True
 
 
